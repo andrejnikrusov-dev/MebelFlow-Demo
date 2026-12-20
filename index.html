@@ -887,7 +887,10 @@ nav .has-unread:after{content:"";position:absolute;top:8%;left:58%;width:7px;hei
 .auth-card h1{font-size:1.9rem;margin:28px 0 7px;letter-spacing:-.04em}
 .auth-card p{color:var(--muted);margin:0 0 23px}
 .auth-card .gridform{grid-template-columns:1fr}
-.auth-card input{min-height:45px}
+.auth-card input{min-height:45px;font-size:16px}
+.auth-card,.auth-card .gridform,.auth-card .gridform label{min-width:0}
+.auth-card .auth-link{white-space:normal;text-align:center}
+@media(max-width:600px){.work-home select{width:100%;font-size:16px;min-height:44px}.work-home .btn{min-height:44px}}
 .auth-card .actions,.auth-card .primary{width:100%;margin-top:5px}
 .auth-card .primary{justify-content:center;min-height:45px}
 .auth-card button:disabled{opacity:.55}
@@ -914,7 +917,44 @@ nav .has-unread:after{content:"";position:absolute;top:8%;left:58%;width:7px;hei
 .member small{margin-top:3px}
 .work-home{width:min(100%,1100px);padding:28px 18px;margin:0 auto}
 .work-home header{justify-content:space-between}
-.work-home h1{margin:28px 0}
+.work-home h1{margin:26px 0 4px;letter-spacing:-.04em}
+.work-home>small{display:block;margin:0 0 20px}
+.visit-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,370px),1fr));gap:16px;align-items:start;margin-bottom:16px}
+.visit-grid .card.visit-card{margin:0;min-width:0}
+.visit-card,.office-visit{overflow-wrap:anywhere}
+.visit-card .cap h2{display:flex;align-items:baseline;justify-content:space-between;gap:8px;flex-wrap:wrap;width:100%;font-size:1.26rem}
+.visit-card .cap small{font-size:.87rem;font-weight:500;letter-spacing:0}
+.visit-meta{gap:9px;padding:3px 0 14px;border-bottom:1px solid var(--hair)}
+.visit-meta>span:first-child,.visit-place>div{display:flex;align-items:center;gap:8px;color:var(--muted)}
+.visit-place{padding-top:15px;display:grid;justify-items:start;gap:7px}
+.visit-place b{font-size:1.08rem;font-weight:600}
+.visit-card .visit-place .btn{min-height:40px;color:var(--accent);border-radius:16px}
+.visit-card svg{flex:none}
+.visit-card details{border-block:1px solid var(--hair);margin:14px 0}
+.work-home summary,.office-visit summary{cursor:pointer;padding:12px 0;color:var(--accent)}
+.visit-card summary{min-height:44px}
+.work-note,.visit-log p{white-space:pre-line;margin:13px 0;line-height:1.52;color:var(--muted)}
+.visit-buttons{display:grid;gap:5px}
+.visit-buttons .btn{min-height:46px;width:100%;justify-content:center;white-space:normal}
+.visit-buttons .plain{color:var(--muted)}
+.office-visit{margin:16px 0;border-radius:20px;padding:16px;background:var(--control);border:1px solid var(--hair)}
+.office-visit h3{margin:0}
+.visit-log{display:grid;gap:5px;border-top:1px solid var(--hair);padding:12px 0;margin-top:8px;overflow-wrap:anywhere}
+.visit-log p{margin:0}
+.visit-log b{font-weight:550}
+#work-report input,#visit-form input,#work-report textarea,#visit-form textarea{min-width:0;width:100%}
+@media(max-width:600px){
+ .work-home{padding:16px 13px 48px;font-size:15px}
+ .work-home h1{font-size:26px}
+ .work-home .visit-grid{gap:14px}
+ .visit-card .cap h2{font-size:18px}
+ .work-home header{position:static}
+ .visit-meta{font-size:14px}
+ .work-home .visit-card .btn{font-size:15px}
+ #work-report .primary,#visit-form .primary{width:100%;min-height:46px}
+}
+#work-network{padding:14px 16px;margin-bottom:16px;border-radius:16px;background:var(--dialog);border:1px solid #e8ad6366}
+.work-home :disabled{opacity:.55}
 .work-home .card{margin-bottom:16px}
 .work-home .record span{flex:1;overflow-wrap:anywhere}
 .sign-out{width:100%;justify-content:center;margin-top:5px;min-height:32px}
@@ -1052,6 +1092,105 @@ function mergeChannel(state,account,chat,rows,since,key='avito'){
 
 const mergeAvito=mergeChannel
 
+// An installation is an assigned calendar visit. The order and its financial close stay with the office.
+const isVisit=j=>j?.kind==='Монтаж'&&!!j.order
+const phaseOf=j=>j.phase||(j.done?'approved':'planned')
+const openVisit=(s,id)=>s.jobs.find(j=>isVisit(j)&&j.order===id&&!j.done)
+const visitLabels={planned:'Запланирован',active:'В работе',problem:'Нужна помощь',review:'На проверке',redo:'На доработке',approved:'Принят',cancelled:'Отменён'}
+const workLabels={assign:'Монтаж назначен',start:'Монтаж начат',issue:'Проблема на объекте',finish:'Монтаж на проверке',approve:'Монтаж принят',redo:'Возврат в работу',cancel:'Монтаж отменён',job:'Задача выполнена'}
+function workerData(s,name){
+ const allowed=o=>o&&!o.archived&&o.stage>=8&&o.stage<10
+ const specs=({id,title,size,material,color,due,step})=>({id,title,size,material,color,due,step})
+ const jobs=[]
+ for(const j of s.jobs){
+  if(j.manager!==name)continue
+  const {id,title,kind,date,time,detail,done,order}=j
+  const o=order&&s.orders.find(x=>x.id===order)
+  if(order&&(!o||o.archived||o.stage===10))continue
+  const item={id,title,kind,date,time,detail,done,order}
+  if(isVisit(j)){
+   if(!allowed(o)||j.phase==='cancelled')continue
+   item.phase=phaseOf(j)
+   item.project=specs(o)
+   if(!done){
+    item.files=j.files||[]
+    const c=j.share&&s.clients.find(c=>c.id===o.client&&!c.archived)
+    if(c)item.contact={name:c.name,address:c.address,phone:c.phone}
+   }
+   const last=j.log?.at(-1)
+   if(last)item.last={at:last.at,note:last.note,photos:last.files?.length||0}
+  }
+  jobs.push(item)
+ }
+ const assigned=new Set(jobs.filter(isVisit).map(j=>j.order))
+ return {jobs,orders:s.orders.filter(o=>allowed(o)&&o.worker===name&&!assigned.has(o.id)).map(specs)}
+}
+function applyWork(s,user,p,workers=[]){
+ const worker=user.role==='worker',office=['owner','manager'].includes(user.role)
+ const {kind,id}=p
+ const check=(ok,message)=>{
+  if(!ok)throw Object.assign(Error(message||'Это действие недоступно.'),{status:message?400:403})
+ }
+ check(typeof id==='string'&&id&&typeof kind==='string'&&Object.hasOwn(workLabels,kind))
+ check(worker?['job','start','finish','issue'].includes(kind):office&&['assign','redo','approve','cancel'].includes(kind))
+ let j=s.jobs.find(j=>j.id===id)
+ const o=s.orders.find(o=>o.id===(kind==='assign'?p.order:j?.order))
+ const note=typeof p.note==='string'?p.note.trim():''
+ const files=p.files||[]
+ check(note.length<=1000,'Сократите комментарий до 1000 символов.')
+ check(Array.isArray(files)&&files.length<=3&&(!files.length||['assign','finish','issue'].includes(kind)),'Можно приложить до трёх файлов.')
+ for(const file of files)check(typeof file?.name==='string'&&file.name.length<=240&&typeof file.url==='string'&&
+  (/^data:image\/(?:png|jpeg|webp);base64,/.test(file.url)||kind==='assign'&&file.url.startsWith('data:application/pdf;base64,')),'Проверьте формат вложения.')
+ const attachments=files.map(({name,url})=>({name,url}))
+ if(kind==='assign'){
+  check(o&&!o.archived&&[8,9].includes(o.stage),'Сначала передайте заказ в производство.')
+  check(workers.includes(p.manager),'Выберите действующего сотрудника с ролью «Мастер».')
+  check(typeof p.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(p.date)&&dateKey(new Date(p.date+'T12:00:00'))===p.date&&typeof p.time==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(p.time),'Проверьте дату и время выезда.')
+  const previous=openVisit(s,o.id)
+  check(!previous||['planned','problem','redo'].includes(phaseOf(previous)),'Сначала проверьте текущий монтаж.')
+  check(!s.jobs.some(item=>item!==previous&&isVisit(item)&&!item.done&&item.manager===p.manager&&item.date===p.date&&item.time===p.time),'У мастера уже есть выезд на это время. Выберите другое время или сотрудника.')
+  if(!previous){
+   j={id:uid(),kind:'Монтаж',order:o.id,title:o.title,priority:o.priority,done:false}
+   s.jobs.push(j)
+  }else j=previous
+  Object.assign(j,{date:p.date,time:p.time,manager:p.manager,detail:note,phase:'planned',share:p.share===true})
+  if(files.length||!p.keepFiles)j.files=attachments
+  o.delivery=j.date
+  move(o,9,6)
+ }else{
+  check(j&&(!worker||j.manager===user.name))
+  if(j.order)check(o&&!o.archived&&o.stage!==10,'Заказ уже закрыт или перемещён в архив.')
+  if(kind==='job'){
+   check(!isVisit(j)&&!j.done&&p.done===true,'Задачу можно выполнить один раз. Вернуть её может менеджер.')
+   j.done=true
+  }else{
+   check(isVisit(j)&&o&&(kind==='cancel'||[8,9].includes(o.stage)))
+   const next={start:['active','planned','redo'],issue:['problem','planned','active','redo'],finish:['review','active'],
+    redo:['redo','review','problem','approved'],approve:['approved','review'],cancel:['cancelled','planned','active','problem','review','redo']}[kind]
+   check(next.slice(1).includes(phaseOf(j)),'Статус изменился. Проверьте карточку монтажа.')
+   check(!['issue','redo','cancel'].includes(kind)||note,'Опишите причину.')
+   if(j.done)check(!openVisit(s,o.id),'Для этого заказа уже назначен новый выезд.')
+   j.phase=next[0]
+   j.done=['approved','cancelled'].includes(j.phase)
+   if(kind==='start')move(o,9,7)
+   if(kind==='cancel'){
+    if(o.delivery===j.date)o.delivery=''
+    if(o.stage===9&&o.step===7)move(o,9,6)
+   }
+  }
+ }
+ const at=Date.now(),label=workLabels[kind]+(kind==='assign'?' · '+j.manager:kind==='job'?' · '+j.title:'')
+ const event={at,by:user.name,kind,note,files:kind==='assign'?[]:attachments}
+ if(kind==='assign')Object.assign(event,{manager:j.manager,date:j.date,time:j.time,share:j.share})
+ ;(j.log??=[]).push(event)
+ if(o){
+  o.updated=at
+  o.history.unshift(new Date(at).toISOString()+' · '+user.name+' · '+label)
+ }
+ notify(s,(o?'№'+o.id+' · ':'')+label+' · '+user.name,o?'order:'+o.id:(j.kind?'event:':'job:')+j.id)
+ return j
+}
+
 // model
 const names='Екатерина Морозова|Алексей Петров|Мария Кузнецова|Дмитрий Соколов|Ольга Новикова|Никита Волков|Алёна Попова|Артур Миронов|Алина Захарова|Глеб Никитин|Вера Куликова|Константин Белов|Полина Рогова|Виктор Жуков|Ирина Фомина|Дарья Одинцова|Леонид Лебедев|Максим Павлов|Юлия Синицына|Ксения Фролова|Инна Крылова|Лев Сергеев|Арина Лукина|Сергей Минин|Роман Титов|Елена Котова|Андрей Мельник|Егор Климов|Нина Ларина|Светлана Громова|Денис Ким|Марат Ветров|Пётр Филатов|Татьяна Демина|Аркадий Васин|Марк Михайлов|Антон Островский|Ангелина Светлова|Анна Белова|Борис Давыдов|Арсений Юдин|Александр Леонов|Рита Соколова|Николай Губин|София Панова|Евгения Лапина|Алиса Мирная|Евгений Ежов'.split('|')
 const suggestions=['Здравствуйте! Хотели бы заказать кухню по индивидуальным размерам.','Подскажите, когда можно приехать на замер?','Добрый день! Сколько будет стоить гардеробная?','Спасибо, цвет утвердили. Когда начнём сборку?','Можно сделать такой диван в оливковом велюре?','Есть ли у вас образцы шпона?','Нужен шкаф до потолка, высота 2,8 м.','Пришлите, пожалуйста, расчёт с установкой.','Мы готовы подписать договор.','Хочу уточнить дату доставки.']
@@ -1079,8 +1218,9 @@ function demo(){
  ;['Замер|Кухня на Садовой|10:00|0|14','Встреча|Презентация проекта|12:30|0|10','Доставка|Стеллаж в кабинет|15:00|0|9','Монтаж|Установка кухни|17:30|0|3','Замер|Встроенный шкаф|11:00|1|1','Встреча|Выбор материалов|14:00|2|5','Монтаж|Сборка дивана|16:00|3|18','|Отправить расчёт|11:00|0|7','|Проверить оплату|16:00|0|8','|Перезвонить клиенту|10:30|-1|2','|Передать заказ в производство|14:00|1|19','|Согласовать проект|17:00|-2|12','|Организовать доставку|09:00|0|9','|Назначить замер|12:00|1|0'].forEach((v,i)=>{
   const [kind,title,time,n,j]=v.split('|'),o=s.orders[+j]
   const install=hostedDemo&&kind==='Монтаж'
-  if(install)o.worker=staff[4]
-  s.jobs.push({id:uid(),kind,title,date:day(+n),time,manager:install?o.worker:o.manager,priority:priorities[i%2],detail:o.title,done:i===12,order:o.id})
+  if(install){
+   applyWork(s,{role:'manager',name:o.manager},{kind:'assign',id:o.id,order:o.id,manager:staff[4],date:day(+n),time,share:true,note:i===3?'Установить кухню и выровнять фасады.':'Собрать диван и проверить механизм.'},staff)
+  }else s.jobs.push({id:uid(),kind,title,date:day(+n),time,manager:o.manager,priority:priorities[i%2],detail:o.title,done:i===12,order:o.id})
  })
  return s
 }
@@ -1101,8 +1241,12 @@ const dialogs=()=>db.clients.filter(c=>c.messages.length&&!c.archived).sort((a,b
 const unread=()=>sum(dialogs(),'unread')
 const late=(j)=>!j.done&&j.date<day()
 async function api(path,payload){
- const r=await fetch('/api/'+path,{method:payload?'POST':'GET',headers:{'Content-Type':'application/json','X-MebelFlow':LOCAL_KEY,...(me?{'X-MebelFlow-User':me.id}:{})},body:payload?JSON.stringify(payload):undefined})
- if(r.status===403&&path.startsWith('state'))throw Error('Перезапущен локальный сервер. Обновите вкладку.')
+ const r=await fetch('/api/'+path,{method:payload?'POST':'GET',headers:{'Content-Type':'application/json','X-MebelFlow':LOCAL_KEY,...(me?{'X-MebelFlow-User':me.id}:{})},body:payload?JSON.stringify(payload):undefined}).catch(()=>{throw Error('Нет связи с CRM. Проверьте подключение и повторите попытку.')})
+ if(r.status===403&&path.startsWith('state')){
+  if(role==='worker'&&!busy)location.reload()
+  throw Error('Сервер перезапущен. Обновите вкладку.')
+ }
+ if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Сервер CRM временно недоступен. Повторите попытку позже.')
  const data=await r.json()
  if(r.status===401&&me&&(path.startsWith('state')||data.error==='Войдите в CRM.'||data.error?.includes('Сотрудник сменился'))){location.reload();throw Error('Войдите в CRM.')}
  if(!r.ok)throw Error(data.error||'Ошибка сервера')
@@ -1124,6 +1268,15 @@ async function commit(msg='Сохранено',after){
 function loadLocal(){
  const saved=localStorage.getItem(key)
  db=JSON.parse(saved||'null')||demo()
+ if(hostedDemo&&saved){
+  for(const j of db.jobs.filter(j=>isVisit(j)&&j.manager===staff[4]&&!j.phase)){
+   const o=order(j.order)
+   if(o&&!o.archived&&o.stage>=8&&o.stage<10){
+    j.phase=j.done?'approved':'planned'
+    if(!j.done){move(o,9,6);o.delivery=j.date}
+   }
+  }
+ }
  version=Number(localStorage.getItem(key+'.v'))
  // Old offline demos kept the retired channel in both client and order filters.
  for(const row of [...db.clients,...db.orders])if(row.source==='Telegram')row.source='Вручную'
@@ -1162,7 +1315,7 @@ function watchEdit(form){
  if(!id)return
  const find={clientForm:client,orderForm:order,jobForm:job,itemForm:id=>db.catalog.find(x=>x.id===id),'tpl-edit':id=>replies().find(x=>x.id===id)}[form.getAttribute('id')]
  if(!find||!find(id))return
- const keys=['archived',...new FormData(form).keys()].filter(k=>k!=='files')
+ const keys=['archived','updated','phase',...new FormData(form).keys()].filter(k=>k!=='files')
  const stamp=()=>JSON.stringify(find(id),keys)
  const original=stamp()
  editedRecords.set(form,()=>stamp()!==original)
@@ -1502,8 +1655,12 @@ function filterOrders(){
  const os=db.orders.filter(o=>o.archived===!!f.archive&&(!f.stage||o.stage===+f.stage)&&(!f.group||group(o)===+f.group)&&(!f.run||o.stage>0&&o.stage<10)&&(!f.cat||o.cat===f.cat)&&(!f.manager||o.manager===f.manager)&&(!f.source||o.source===f.source)&&matchText(o.id+' '+o.title+' '+client(o.client).name,f.search||''))
  return os.sort((a,b)=>f.sort==='По сумме'?b.price-a.price:f.sort==='По сроку'?a.due.localeCompare(b.due):b.updated-a.updated)
 }
+function orderStage(o){
+ const j=openVisit(db,o.id)
+ return j?btn('order:'+o.id,'Монтаж · '+visitLabels[phaseOf(j)],'Hammer','link'):select('stage:'+o.id,stageOpts,o.stage,'Этап заказа')
+}
 function orderTable(os){
- return matrix(['Проект','Клиент','Этап','Сумма','Срок','Менеджер'],os.map(o=>[`<button class="name" data-a="order:${o.id}">${esc(o.title)}<small>№${o.id} · ${esc(o.cat)}</small></button>`,btn('client:'+o.client,client(o.client).name,'','plain'),select('stage:'+o.id,stageOpts,o.stage,'Этап заказа'),rub(o.price),fmt(o.due),esc(o.manager)]))
+ return matrix(['Проект','Клиент','Этап','Сумма','Срок','Менеджер'],os.map(o=>[`<button class="name" data-a="order:${o.id}">${esc(o.title)}<small>№${o.id} · ${esc(o.cat)}</small></button>`,btn('client:'+o.client,client(o.client).name,'','plain'),orderStage(o),rub(o.price),fmt(o.due),esc(o.manager)]))
 }
 function ordersPage(){
  const os=filterOrders(),board=view==='pipeline'?!f.swap:!!f.swap
@@ -1524,7 +1681,7 @@ function ordersPage(){
   return `<section class="lane" data-drop="${i}">
    <h3><i style="background:${colors[i%7]}"></i>${stages[i]} · ${list.length}</h3><small>${rub(sum(list,'price'))}</small>
    ${list.length?'':'<p class="mobile">На этом этапе пока нет заказов</p>'}
-   ${list.map(o=>`<div class="card deal" draggable="true" data-id="${o.id}"><button data-a="order:${o.id}">${tag(o.priority,o.priority===priorities[1]?4:1)}<small>№${o.id} · ${esc(o.cat)}</small><h3>${esc(o.title)}</h3>${esc(client(o.client).name)}<h3>${rub(o.price)}</h3><div class="row">${channel(o.source)} ${fmt(o.due)}</div><small>${esc(o.manager)} · ${stamp(o.updated)}</small></button>${select('stage:'+o.id,stageOpts,i,'Этап заказа')}</div>`).join('')}
+   ${list.map(o=>`<div class="card deal" draggable="${!openVisit(db,o.id)}" data-id="${o.id}"><button data-a="order:${o.id}">${tag(o.priority,o.priority===priorities[1]?4:1)}<small>№${o.id} · ${esc(o.cat)}</small><h3>${esc(o.title)}</h3>${esc(client(o.client).name)}<h3>${rub(o.price)}</h3><div class="row">${channel(o.source)} ${fmt(o.due)}</div><small>${esc(o.manager)} · ${stamp(o.updated)}</small></button>${orderStage(o)}</div>`).join('')}
   </section>`
  }).join('')+'</div>'
 }
@@ -1532,25 +1689,26 @@ function editOrder(o,c){
  c=c||client(o?.client)||db.clients.find(c=>!c.archived)
  if(!c)return editClient(undefined,true)
  o=o||orderBase(c)
- modal(o.id?'Изменить заказ №'+o.id:'Новый заказ',form('orderForm',field('id','',o.id,'hidden')+field('client','Клиент',o.client,choices(db.clients.filter(a=>!a.archived||a.id===o.client)))+field('title','Название проекта *',o.title,'text','required maxlength="160"')+field('cat','Категория',o.cat,cats)+field('size','Размеры',o.size)+field('material','Материалы',o.material)+field('color','Цвет и отделка',o.color)+field('hardware','Фурнитура',o.hardware)+field('priority','Приоритет',o.priority,priorities)+field('price','Стоимость, ₽',o.price,'number','required')+field('paid','Получено, ₽',o.paid,'number','required')+field('cost','Себестоимость, ₽',o.cost,'number','required')+field('stage','Этап',o.stage,stageOpts)+field('start','Начало производства',o.start,'date')+field('due','Плановое завершение',o.due,'date','required')+field('delivery','Доставка и монтаж',o.delivery,'date')+field('manager','Менеджер',o.manager,staff)+field('worker','Мастер',o.worker,staff)+field('source','Источник',o.source,sourcesFor([o]))+field('notes','Комментарии',o.notes,'area','',true)+fileField),true)
+ modal(o.id?'Изменить заказ №'+o.id:'Новый заказ',form('orderForm',field('id','',o.id,'hidden')+field('client','Клиент',o.client,choices(db.clients.filter(a=>!a.archived||a.id===o.client)))+field('title','Название проекта *',o.title,'text','required maxlength="160"')+field('cat','Категория',o.cat,cats)+field('size','Размеры',o.size)+field('material','Материалы',o.material)+field('color','Цвет и отделка',o.color)+field('hardware','Фурнитура',o.hardware)+field('priority','Приоритет',o.priority,priorities)+field('price','Стоимость, ₽',o.price,'number','required')+field('paid','Получено, ₽',o.paid,'number','required')+field('cost','Себестоимость, ₽',o.cost,'number','required')+field('stage','Этап',o.stage,stageOpts)+field('start','Начало производства',o.start,'date')+field('due','Плановое завершение',o.due,'date','required')+field('delivery','Доставка и монтаж',o.delivery,'date',openVisit(db,o.id)?'readonly':'')+field('manager','Менеджер',o.manager,staff)+field('worker','Мастер производства',o.worker,staff)+field('source','Источник',o.source,sourcesFor([o]))+field('notes','Комментарии',o.notes,'area','',true)+fileField),true)
 }
 const progress=(o)=>`<div class="progress"><div style="width:${o.stage===10?100:o.stage>=8?48+o.step*6:o.stage*6}%"></div></div>`
 function showOrder(o){
- modal('№'+o.id+' · '+o.title,`<div class="row wrap">${btn('client:'+o.client,client(o.client).name,'UserRound','link')}${select('stage:'+o.id,stageOpts,o.stage,'Этап заказа')}</div>${progress(o)}
+ modal('№'+o.id+' · '+o.title,`<div class="row wrap">${btn('client:'+o.client,client(o.client).name,'UserRound','link')}${openVisit(db,o.id)?visitTag(openVisit(db,o.id)):select('stage:'+o.id,stageOpts,o.stage,'Этап заказа')}</div>${progress(o)}
  <div class="actions">${btn('editOrder:'+o.id,'Редактировать','Pencil','primary')}${btn('calc:'+o.id,'Смета','Calculator')}${btn('measure:'+o.id,'Замер','Ruler')}${btn('jobFor:'+o.id,'Задача','Plus')}${btn('archive:'+o.id,o.archived?'Восстановить':'В архив','Archive')}</div>
- <div class="split"><div><h3>Проект</h3>${facts({'Категория':o.cat,'Размеры':o.size,'Материалы':o.material,'Отделка':o.color,'Фурнитура':o.hardware,'Комментарий':o.notes,'Менеджер':o.manager,'Мастер':o.worker,'Приоритет':o.priority})}</div><div><h3>Расчёты и сроки</h3>${facts({'Стоимость':rub(o.price),'Получено':rub(o.paid),'К оплате':rub(o.price-o.paid),'Себестоимость':rub(o.cost),'Прибыль':rub(o.price-o.cost),'Начало':fmt(o.start,true),'Срок':fmt(o.due,true),'Доставка и монтаж':fmt(o.delivery,true),'Производство':o.stage>=8?steps[o.step]:'—'})}</div></div>${assets(o.files)}<h3>История</h3>${o.history.map(x=>'<p>'+esc(x)+'</p>').join('')}${db.jobs.filter(j=>j.order===o.id).map(j=>jobRow(j)).join('')}`,true)
+ ${orderWork(o)}<div class="split"><div><h3>Проект</h3>${facts({'Категория':o.cat,'Размеры':o.size,'Материалы':o.material,'Отделка':o.color,'Фурнитура':o.hardware,'Комментарий':o.notes,'Менеджер':o.manager,'Мастер производства':o.worker,'Приоритет':o.priority})}</div><div><h3>Расчёты и сроки</h3>${facts({'Стоимость':rub(o.price),'Получено':rub(o.paid),'К оплате':rub(o.price-o.paid),'Себестоимость':rub(o.cost),'Прибыль':rub(o.price-o.cost),'Начало':fmt(o.start,true),'Срок':fmt(o.due,true),'Доставка и монтаж':fmt(o.delivery,true),'Производство':o.stage>=8?steps[o.step]:'—'})}</div></div>${assets(o.files)}<h3>История</h3>${o.history.map(x=>'<p>'+esc(x.replace(/^(\d{4}-\d\d-\d\dT[\d:.]+Z)/,t=>stamp(Date.parse(t))))+'</p>').join('')}${db.jobs.filter(j=>j.order===o.id&&!isVisit(j)).map(j=>jobRow(j)).join('')}`,true)
 }
 function production(){
  const list=filterOrders().filter(o=>o.stage>=8)
- return `<div class="filters">${searchBox()}${filter('stage','Все этапы',stageOpts.slice(8))}${filter('manager','Все менеджеры',staff)}</div>`+matrix(['Проект','Мастер','Процесс','Срок','Статус'],list.map(o=>[btn('order:'+o.id,o.title,'','link'),esc(o.worker),select('step:'+o.id,steps.map((v,i)=>[i,v]),o.step,'Производство')+progress(o),fmt(o.due,true),o.stage===10?tag('Выполнено'):o.due<day()?tag('Задержка',4):tag('В срок',1)]))
+ return visitQueue()+`<div class="filters">${searchBox()}${filter('stage','Все этапы',stageOpts.slice(8))}${filter('manager','Все менеджеры',staff)}</div>`+matrix(['Проект','Мастер','Процесс','Срок','Статус'],list.map(o=>[btn('order:'+o.id,o.title,'','link'),esc(openVisit(db,o.id)?.manager||o.worker),openVisit(db,o.id)?btn('order:'+o.id,'Монтаж · '+visitLabels[phaseOf(openVisit(db,o.id))],'Hammer','link'):select('step:'+o.id,steps.map((v,i)=>[i,v]),o.step,'Производство')+progress(o),fmt(o.due,true),o.stage===10?tag('Выполнено'):o.due<day()?tag('Задержка',4):tag('В срок',1)]))
 }
 function jobRow(j){
+ if(isVisit(j)&&order(j.order))return '<div class="job"><button class="row" data-a="order:'+esc(j.order)+'"><span class="cut"><b>'+esc(order(j.order).title)+'</b><small>'+esc(j.time)+' · '+esc(j.manager)+'</small></span>'+visitTag(j)+'</button></div>'
  const o=order(j.order),i=kinds.indexOf(j.kind)
  return `<div class="job ${j.done?'done':''}">${j.kind?`<span class="tile tone${i+1}">${ico(['Ruler','Truck','Hammer','UsersRound'][i])}</span>`:iconBtn('done:'+j.id,j.done?'CircleCheck':'CircleDashed','Изменить выполнение')}<button class="row" data-a="${j.kind?'event':'job'}:${j.id}"><span class="cut"><b>${esc(j.kind||j.title)}</b><small>${esc((o?client(o.client).name+' · ':'')+(j.kind?j.title:j.manager))}</small></span><span data-today="${j.date===day()}" class="when ${late(j)?'red':''}">${j.time}<small>${j.date===day()?'Сегодня':fmt(j.date)}</small></span></button></div>`
 }
 function editJob(event,j,id=''){
  j=j||{id:'',order:id,title:event&&id?order(id).title:'',kind:event?kinds[0]:'',date:event?selectedDay:day(),time:'10:00',detail:'',priority:priorities[0],manager:order(id)?.manager||staff[0],done:false}
- modal(event?'Событие':'Задача',form('jobForm',field('id','',j.id,'hidden')+field('title','Название *',j.title,'text','required',true)+(event?field('kind','Тип',j.kind,kinds):'')+field('order','Заказ',j.order,[['','Без заказа'],...db.orders.map(o=>[o.id,'№'+o.id+' · '+o.title])])+field('date','Дата',j.date,'date','required')+field('time','Время',j.time,'time','required')+field('manager','Ответственный',j.manager,staff)+field('priority','Приоритет',j.priority,priorities)+field('detail','Описание',j.detail,'area','',true)+field('done','Статус',j.done?'1':'0',[['0','Запланировано'],['1','Выполнено']]),'Сохранить',j.id?btn('deleteJob:'+j.id,'Удалить','Trash2','danger'):''))
+ modal(event?'Событие':'Задача',form('jobForm',field('id','',j.id,'hidden')+field('title','Название *',j.title,'text','required',true)+(event?field('kind','Тип',j.kind,kinds.filter(k=>k!=='Монтаж'||j.kind==='Монтаж')):'')+field('order','Заказ',j.order,[['','Без заказа'],...db.orders.map(o=>[o.id,'№'+o.id+' · '+o.title])])+field('date','Дата',j.date,'date','required')+field('time','Время',j.time,'time','required')+field('manager','Ответственный',j.manager,staff)+field('priority','Приоритет',j.priority,priorities)+field('detail','Описание',j.detail,'area','',true)+field('done','Статус',j.done?'1':'0',[['0','Запланировано'],['1','Выполнено']]),'Сохранить',j.id?btn('deleteJob:'+j.id,'Удалить','Trash2','danger'):'')+workHistory(j))
 }
 function taskPage(){
  const ts=tasks().filter(j=>(!f.manager||j.manager===f.manager)&&(!f.priority||j.priority===f.priority)&&matchText(j.title+' '+j.detail,f.search||''))
@@ -1559,7 +1717,7 @@ function taskPage(){
 function calendarPage(){
  const base=selectedDay.slice(0,7)+'-01',delta=(new Date(base+'T12:00:00').getDay()+6)%7,ev=events()
  const month=new Date(base+'T12:00:00').toLocaleDateString('ru-RU',{year:'numeric',month:'long'})
- return `<div class="dashgrid">${panel(month,`<div class="month">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>'<small>'+x+'</small>').join('')}${Array.from({length:42},(_,i)=>{const d=day(i-delta,base);return `<button data-a="date:${d}" class="${d===selectedDay?'chosen':d.slice(0,7)!==base.slice(0,7)?'muted':''}">${+d.slice(-2)}<div>${ev.filter(j=>j.date===d).map(j=>'<i style="background:'+colors[kinds.indexOf(j.kind)]+'"></i>').join('')}</div></button>`}).join('')}</div>`,`<div class="actions">${iconBtn('date:'+day(-1,base),'ChevronLeft','Назад')}${btn('date:'+day(),'Сегодня')}${iconBtn('date:'+day(32,base).slice(0,7)+'-01','ChevronRight','Вперёд')}</div>`)}${panel(fmt(selectedDay,true),ev.filter(j=>j.date===selectedDay).map(j=>jobRow(j)).join('')||empty(),iconBtn('event','Plus','Новое событие'))}</div>${panel('Расписание',ev.filter(j=>j.date>=day()).map(j=>jobRow(j)).join('')||empty())}`
+ return `<div class="dashgrid">${panel(month,`<div class="month">${['Пн','Вт','Ср','Чт','Пт','Сб','Вс'].map(x=>'<small>'+x+'</small>').join('')}${Array.from({length:42},(_,i)=>{const d=day(i-delta,base);return `<button data-a="date:${d}" class="${d===selectedDay?'chosen':d.slice(0,7)!==base.slice(0,7)?'muted':''}">${+d.slice(-2)}<div>${ev.filter(j=>j.date===d).map(j=>'<i style="background:'+colors[kinds.indexOf(j.kind)]+'"></i>').join('')}</div></button>`}).join('')}</div>`,`<div class="actions">${iconBtn('date:'+day(-1,base),'ChevronLeft','Назад')}${btn('date:'+day(),'Сегодня')}${iconBtn('date:'+day(32,base).slice(0,7)+'-01','ChevronRight','Вперёд')}</div>`)}${panel(fmt(selectedDay,true),ev.filter(j=>j.date===selectedDay).map(j=>jobRow(j)).join('')||empty(),(role!=='viewer'?btn('chooseVisit','Монтаж','Hammer','plain'):'')+iconBtn('event','Plus','Новое событие'))}</div>${panel('Расписание',ev.filter(j=>j.date>=day()).map(j=>jobRow(j)).join('')||empty())}`
 }
 function assets(files){return files.filter(a=>/^data:(image\/(png|jpeg|webp)|application\/pdf);base64,/.test(a.url)||LIVE&&/^\/files\/[a-f0-9]{64}$/.test(a.url)).map(a=>`<a class="attachment" download="${esc(a.name)}" href="${esc(a.url)}">${a.url.startsWith('data:image')||a.mime?.startsWith('image/')?'<img alt="" loading="lazy" src="'+esc(a.url)+'">':ico('FileText')}${esc(a.name)}</a>`).join('')}
 function messages(c){return c.messages.map(m=>`<div class="bubble ${m.kind}">${m.kind==='note'?'<b>Внутренняя заметка</b><br>':''}${esc(m.text)}${assets(m.files)}<small>${m.author?esc(m.author)+' · ':''}${stamp(m.at)}</small></div>`).join('')||empty('Начните переписку')}
@@ -1620,14 +1778,16 @@ const rolesList=[['manager','Менеджер'],['worker','Мастер'],['view
 const roleHelp={
  owner:'Полный доступ к CRM, каналам и учётным записям.',
  manager:'Все клиенты, переписка, заказы, шаблоны и финансы. Без управления доступами и каналами.',
- worker:'Только назначенные задачи и заказы в производстве. Можно менять статус работы.',
+ worker:'Назначенные задачи и монтажи. Мастер может передать отчёт и фото. Этап заказа и приёмку контролирует менеджер.',
  viewer:'Просмотр всех разделов, включая финансы и переписку. Без изменений и ответов.'
 }
-let me=null,mail={},team=[],studioLicense=null,monitorEnabled=false,defaultStaff=[...staff],loginScreen=false
+let me=null,mail={},team=[],studioLicense=null,monitorEnabled=false,defaultStaff=[...staff],loginScreen=false,onlineEntry=false
 function identity(r){
  if(!r.user)return
  me=r.user;mail=r.mail||{};role=me.role;team=r.team||[];studioLicense=r.license||null
  monitorEnabled=r.monitorEnabled===true
+ onlineEntry=r.online===true
+ workers=r.workers||[]
  staff.splice(0,staff.length,...new Set([...defaultStaff,...(r.staff||[])]))
  document.documentElement.dataset.role=role
 }
@@ -1641,7 +1801,8 @@ async function showLogin(){
  if($('#ask').open)$('#ask').close()
  $('#incoming').hidden=true;$('#toast').hidden=true
  document.documentElement.dataset.role=''
- const {ready,practice,installation}=await api('auth/status')
+ const {ready,practice,installation,online}=await api('auth/status')
+ onlineEntry=online===true
  if(installation)return activationCard(installation)
  loginCard(ready?'login':'setup','',false,practice)
 }
@@ -1658,24 +1819,25 @@ function licensePanel(){
   (monitorEnabled?'<p>Технический мониторинг включён</p><small>Поставщику доступны версия, время работы, состояние диска, базы, почты и интеграций. Для отключения администратор сервера может задать MF_MONITOR_ENABLED=0 и перезапустить CRM.</small>':'<small>Технический мониторинг выключен</small>'))
 }
 const codeField=()=>field('code','Код из письма','','text','required inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="one-time-code" placeholder="8 цифр"',true)
-function loginCard(mode,login='',done=false,practice=false){
- const setup=mode==='setup',reset=mode==='reset',forgot=mode==='forgot'
- const heading=setup?'Создать владельца':forgot?'Восстановление пароля':reset?'Проверьте почту':'Вход в CRM'
+function loginCard(mode,login='',done=false,practice=false,challenge=''){
+ const setup=mode==='setup',reset=mode==='reset',forgot=mode==='forgot',confirm=mode==='confirm'
+ const heading=setup?'Создать владельца':forgot?'Восстановление пароля':confirm?'Подтвердите вход':reset?'Проверьте почту':'Вход в CRM'
  const intro=setup?'Укажите личную почту владельца. Подтвердите её в профиле после подключения почты студии.':
   forgot?'Введите логин или подтверждённую почту. Код придёт на адрес, привязанный к вашему профилю.':
   reset?'Если к аккаунту привязана почта, на неё придёт код. Он действует 15 минут. Проверьте также папку «Спам».':
-  done?'Пароль изменён. Войдите с новым паролем.':'Войдите под своей учётной записью.'
- const loginField=field('login',forgot?'Логин или почта':'Логин',login,reset?'hidden':'text','required maxlength="254" autocomplete="username"',true)
- const secret=forgot?'':setup||reset?passwordField((reset?'Новый пароль':'Пароль')+' от 12 символов')+passwordField('Повторите пароль','repeat'):passwordField('Пароль','password',true)
- const button=setup?'Создать и войти':forgot?'Получить код на почту':reset?'Сохранить пароль':'Войти'
+  confirm?'Введите 8 цифр из письма «Код для входа в MebelFlow». Код действует 15 минут.':
+  done?'Пароль изменён. Войдите с новым паролем.':onlineEntry?'После проверки пароля пришлём код на вашу почту.':'Войдите под своей учётной записью.'
+ const loginField=field('login','Логин или почта',login,reset||confirm?'hidden':'text','required maxlength="254" autocomplete="username" autocapitalize="none" spellcheck="false"',true)
+ const secret=confirm?field('challenge','',challenge,'hidden')+codeField():forgot?'':setup||reset?passwordField((reset?'Новый пароль':'Пароль')+' от 12 символов')+passwordField('Повторите пароль','repeat'):passwordField('Пароль','password',true)
+ const button=setup?'Создать и войти':forgot?'Получить код на почту':reset?'Сохранить пароль':onlineEntry&&!confirm?'Получить код':'Войти'
  $('#root').innerHTML='<div class="auth-wrap"><section class="card auth-card">'+brand+
  '<h1>'+heading+'</h1><p role="status">'+intro+'</p>'+
  form('auth-'+mode,(setup?identityFields():loginField)+(reset?codeField():'')+secret,button)+
  '<div role="alert" class="error"></div>'+
- (reset?btn('resend','Отправить код ещё раз','','link auth-link'):'')+
- (setup?'':reset||forgot?btn('backLogin','Вернуться ко входу','ArrowLeft','link auth-link'):btn(practice?'practiceHelp':'forgot','Забыли пароль?','','link auth-link'))+
+ (reset||confirm?btn('resend','Отправить код ещё раз','','link auth-link'):'')+
+ (setup?'':reset||forgot||confirm?btn('backLogin','Вернуться ко входу','ArrowLeft','link auth-link'):btn(practice?'practiceHelp':'forgot','Забыли пароль?','','link auth-link'))+
  '</section></div>'
- if(reset){waitResend();$('#auth-reset [name=code]').focus()}
+ if(reset||confirm){waitResend();$('.auth-card [name=code]').focus()}
  else if(forgot||login)$(forgot?'[name=login]':'[name=password]').focus()
 }
 function waitResend(){
@@ -1717,27 +1879,29 @@ function linkEmail(){
  passwordField('Текущий пароль CRM','current',true),'Получить код'))
 }
 function teamPanel(){
- if(hostedDemo)return panel('Команда','<p>Проверьте, как монтажник видит свои задания и меняет этап заказа. Вводите только вымышленные данные.</p><a class="btn" href="#installer">Открыть демо монтажника</a>')
+ if(hostedDemo)return panel('Команда','<p>Начните монтаж и отправьте отчёт. Затем откройте его как менеджер, чтобы принять работу или вернуть её с комментарием. Используйте только вымышленные данные.</p><a class="btn" href="#installer">Открыть демо монтажника</a>')
  if(!LIVE)return panel('Команда','<p>В демоверсии показаны примеры. Для входа сотрудников запустите Start-CRM.cmd и создайте владельца.</p><a class="btn" href="http://127.0.0.1:8794/#settings" target="_blank" rel="noopener">Открыть рабочую CRM</a>'+staff.map((v,i)=>'<div class="record row">'+esc(v)+tag(i<3?'Менеджер':'Мастер',i<3?1:2)+'</div>').join(''))
  if(role!=='owner')return ''
- return panel('Сотрудники',team.map(x=>'<div class="record row member"><span class="cut">'+esc(x.name)+'<small>'+esc(x.login)+'</small></span>'+tag(!x.active?'Доступ закрыт':roleNames[x.role],!x.active?4:1)+(x.role!=='owner'?iconBtn('employee:'+x.id,'Pencil','Изменить доступ «'+x.name+'»'):'')+'</div>').join('')+btn('employee','Добавить сотрудника','Plus','primary'))
+ const link=onlineEntry?'<div class="install-id"><label for="team-link">Ссылка для всей команды</label><div><input id="team-link" readonly value="'+esc(location.origin+'/')+'">'+iconBtn('copyCode','Copy','Скопировать ссылку для сотрудников')+'</div></div>':''
+ return panel('Сотрудники',link+team.map(x=>'<div class="record row member"><span class="cut">'+esc(x.name)+'<small>'+esc(x.login)+'</small></span>'+tag(!x.active?'Доступ закрыт':roleNames[x.role],!x.active?4:1)+(x.role!=='owner'?iconBtn('employee:'+x.id,'Pencil','Изменить доступ «'+x.name+'»'):'')+'</div>').join('')+btn('employee','Добавить сотрудника','Plus','primary'))
 }
 function employeeForm(id){
  const x=team.find(x=>x.id===id)
  modal(x?'Доступ сотрудника':'Новый сотрудник',form('team-edit',
- (x?field('id','',x.id,'hidden')+'<b class="wide">'+esc(x.name)+' · '+esc(x.login)+'</b>':identityFields())+
+  (x?field('id','',x.id,'hidden')+'<b class="wide">'+esc(x.name)+' · '+esc(x.login)+'</b>'+
+   (onlineEntry&&!x.email?emailField(x.pendingEmail||'')+'<small class="wide">Здесь можно исправить адрес до первого подтверждения почты.</small>':''):identityFields())+
  field('role','Роль',x?.role||'manager',rolesList,'',true)+
  '<small class="wide" id="roleHelp">'+roleHelp[x?.role||'manager']+'</small>'+
  (x?field('active','Статус',x.active?'on':'off',[['on','Доступ открыт'],['off','Доступ закрыт']],'',true):'')+
  passwordField(x?'Новый пароль, если нужно':'Пароль от 12 символов','password',false,!!x)+
- '<small class="wide">'+(x?'После сохранения сотруднику нужно войти заново.':'Передайте данные лично. Сотрудник сможет сменить пароль в профиле.')+'</small>',x?'Сохранить доступ':'Создать сотрудника'))
+ '<small class="wide">'+(x?'После сохранения сотруднику нужно войти заново.':onlineEntry?'Сверьте адрес с сотрудником. При входе ему понадобится код из письма. Пароль передайте лично.':'Передайте данные лично. Сотрудник сможет сменить пароль в профиле.')+'</small>',x?'Сохранить доступ':'Создать сотрудника'))
 }
 async function accountAction(a,id){
  if(a==='copyCode'){
-  const el=$('#install-code')
+  const el=$('#install-code')||$('#team-link')
   if(!el)return
-  try{await navigator.clipboard.writeText(el.value);toast('Код установки скопирован')}
-  catch{el.select();toast('Код выделен. Скопируйте его.')}
+  try{await navigator.clipboard.writeText(el.value);toast(el.id==='team-link'?'Ссылка скопирована':'Код установки скопирован')}
+  catch{el.select();toast('Скопируйте выделенный текст.')}
   return
  }
  if(a==='forgot'||a==='backLogin'){
@@ -1746,11 +1910,13 @@ async function accountAction(a,id){
  }
  if(a==='practiceHelp')return modal('Временная база','<p>Для нового входа остановите проверку Авито и запустите Start-Avito.cmd заново. Временная переписка в CRM очистится.</p>')
  if(a==='resend'){
-  const el=$('#auth-reset')
+  const el=$('#auth-reset')||$('#auth-confirm')
   if(!el||el.dataset.wait)return
   el.dataset.wait='1'
   try{
-   await api('auth/forgot',{login:el.elements.namedItem('login').value})
+   const token=el.elements.namedItem('challenge')
+   if(token)token.value=(await api('auth/resend',{challenge:token.value})).challenge
+   else await api('auth/forgot',{login:el.elements.namedItem('login').value})
    $('.auth-card .error').textContent=''
    el.querySelector('[name=code]').value=''
    waitResend()
@@ -1764,20 +1930,24 @@ async function accountAction(a,id){
  if(a==='logout'){await api('auth/logout',{});location.reload();return}
  if(a==='workDone'){
   const task=job(id)
-  return updateWork({kind:'job',id,done:!task.done})
+  if(!task||task.done||isVisit(task))return
+  if(await ask('Отметить задачу выполненной? Открыть её заново сможет менеджер.'))return updateWork({kind:'job',id,done:true})
+  return
  }
 }
 async function accountSubmit(kind,v,el){
  if('repeat' in v&&v.password!==v.repeat)throw Error('Пароли не совпадают.')
  delete v.repeat
  if(kind==='team-edit')v.active=v.active!=='off'
- const path={'auth-activate':'auth/activate','auth-forgot':'auth/forgot','email-start':'auth/email/request','email-confirm':'auth/email/confirm','mail-config':'mail/configure','auth-login':'auth/login','auth-setup':'auth/setup','auth-reset':'auth/reset','team-edit':'team/edit','change-pass':'auth/password'}[kind]
+ const path={'auth-confirm':'auth/confirm','auth-activate':'auth/activate','auth-forgot':'auth/forgot','email-start':'auth/email/request','email-confirm':'auth/email/confirm','mail-config':'mail/configure','auth-login':'auth/login','auth-setup':'auth/setup','auth-reset':'auth/reset','team-edit':'team/edit','change-pass':'auth/password'}[kind]
  const b=el.querySelector('button.primary')
  const label=b.textContent
  if(kind==='mail-config')b.textContent='Проверяем соединение…'
+ if(kind==='auth-login'&&onlineEntry)b.textContent='Проверяем и отправляем код…'
  b.disabled=true
  try{
   const result=await api(path,v)
+  if(kind==='auth-login'&&result.challenge)return loginCard('confirm',v.login,false,false,result.challenge)
   if(kind==='auth-activate'){
    loginCard(result.ready?'login':'setup','',false,result.practice)
    toast('Студия «'+result.studio+'» активирована')
@@ -1801,25 +1971,7 @@ async function accountSubmit(kind,v,el){
   toast(kind==='team-edit'?'Доступы обновлены':'Пароль изменён')
  }finally{b.disabled=false;b.textContent=label}
 }
-function renderWork(){
- const assigned=hostedDemo?{orders:active().filter(o=>o.worker===staff[4]&&o.stage>=8&&o.stage<10),jobs:db.jobs.filter(j=>j.manager===staff[4])}:db
- const orders=assigned.orders.map(o=>panel('№'+esc(o.id)+' · '+esc(o.title),
-  facts({'Размеры':o.size,'Материал':o.material,'Отделка':o.color,'Срок':fmt(o.due,true)})+
-  '<p>Этап производства</p>'+select('workStep:'+o.id,steps.map((v,i)=>[i,v]),o.step,'Этап производства'))).join('')
- const jobs=assigned.jobs.map(j=>'<div class="record row"><span><b>'+esc(j.title)+'</b><small>'+esc(fmt(j.date,true)+' '+j.time)+'</small>'+esc(j.detail)+'</span>'+btn('workDone:'+j.id,j.done?'Вернуть':'Выполнить','','plain')+'</div>').join('')
- const exit=hostedDemo?'<a class="btn" href="#home">В CRM</a>':btn('logout','Выйти')
- const profile=hostedDemo?panel('Демо · монтажник','<b>'+esc(staff[4])+'</b><p>Отметьте задачу или измените этап заказа. Изменения видны только в этом браузере.</p>'):accountPanel()
- $('#root').innerHTML='<div class="work-home"><header>'+brand+exit+'</header><h1>Моя работа</h1><div class="split"><div>'+profile+panel('Мои задачи',jobs||empty('Нет назначенных задач'))+'</div><div>'+ (orders||panel('Производство',empty('Нет заказов в работе')))+'</div></div></div>'
-}
-async function updateWork(payload){
- if(hostedDemo){
-  if(payload.kind==='job')job(payload.id).done=payload.done
-  else move(order(payload.id),payload.step===8?10:payload.step>=6?9:8,payload.step)
-  return commit('Сохранено в демо')
- }
- try{adopt(await api('work/update',{...payload,version}));renderWork();toast('Сохранено')}
- catch(e){if(me){adopt(await api('state'));renderWork()}throw e}
-}
+
 function readOnlyUI(){
  if(role!=='viewer')return
  document.querySelectorAll('[data-s^="managerFor:"],[data-s^="stage:"],[data-s^="step:"],.deal[draggable],#quote input').forEach(t=>{
@@ -1831,6 +1983,172 @@ function readOnlyUI(){
   if(['add','lead','newFor','measure','editOrder','editClient','job','jobFor','event','deleteJob','done','archive','archiveClient','item','closed','read','seen','editTemplate','removeTemplate','templates','line','remove','csv','catalog','form'].includes(t.dataset.a.split(':')[0]))t.hidden=true
  })
  document.querySelectorAll('#quote button[type=submit],#quote button:not([type]),#quote [data-s=material]').forEach(t=>t.disabled=true)
+}
+
+
+// work
+let workers=[]
+const installerNames=()=>LIVE?workers:staff.slice(3)
+const workData=()=>LIVE?db:workerData(db,staff[4])
+const visitTag=j=>tag(visitLabels[phaseOf(j)],({active:1,review:3,problem:4,redo:4,approved:2})[phaseOf(j)]||0)
+const visitTime=j=>fmt(j.date,true)+' · '+j.time
+const actionWork=(kind,id,title,icon='',style='')=>btn('visit:'+kind+':'+id,title,icon,style)
+function visitCard(j){
+ const {project:o,contact:c,phase,last}=j
+ const phone=c?.phone?.replace(/[^+0-9]/g,'')
+ const canStart=['planned','redo'].includes(phase)
+ const caption={review:'Отчёт передан на проверку. Заказ закрывает менеджер.',problem:'Сообщение отправлено. Дождитесь решения менеджера.',redo:'Менеджер вернул работу. Проверьте комментарий и начните снова.',approved:'Менеджер принял монтаж.'}
+ const call=phone?(LIVE?'<a class="btn" href="tel:'+esc(phone)+'">'+ico('Phone')+esc(c.phone)+'</a>':'<div>'+ico('Phone')+esc(c.phone)+'</div>'):''
+ const body='<div class="row wrap visit-meta"><span>'+ico('CalendarClock')+esc(visitTime(j))+'</span>'+visitTag(j)+'</div>'+
+  (c?'<div class="visit-place"><b>'+esc(c.name)+'</b>'+(c.address?'<div>'+ico('MapPin')+esc(c.address)+'</div>':'')+call+'</div>':'')+
+  (j.detail&&j.detail!==o.title?'<p class="work-note">'+esc(j.detail)+'</p>':'')+
+  '<details><summary>Размеры, материалы'+(j.files?.length?' и файлы':'')+'</summary>'+
+  facts({'Размеры':o.size,'Материал':o.material,'Отделка':o.color})+assets(j.files||[])+'</details>'+
+  (caption[phase]?'<p class="work-note">'+caption[phase]+(last?.note?'<br><b>'+esc(last.note)+'</b>':'')+(last?.photos?'<br>Фото · '+last.photos:'')+'</p>':'')+
+  '<div class="visit-buttons">'+(canStart?actionWork('start',j.id,'Начать монтаж','Hammer','primary'):'')+
+  (phase==='active'?actionWork('finish',j.id,'Завершить монтаж','CircleCheck','primary'):'')+
+  (canStart||phase==='active'?actionWork('issue',j.id,'Сообщить о проблеме','TriangleAlert','plain'):'')+
+  (hostedDemo&&['problem','review','approved'].includes(phase)?'<a class="btn" href="#orders:visit~'+esc(o.id)+'">Открыть как менеджер '+ico('ArrowRight')+'</a>':'')+'</div>'
+ return panel(esc(o.title)+' <small>№'+esc(o.id)+'</small>',body,'','visit-card')
+}
+function renderWork(){
+ const assigned=workData()
+ const visits=assigned.jobs.filter(isVisit).sort((a,b)=>a.done-b.done||byDate(a,b))
+ const tasks=assigned.jobs.filter(j=>!isVisit(j)).sort((a,b)=>a.done-b.done||byDate(a,b))
+ const orders=assigned.orders.map(o=>panel('№'+esc(o.id)+' · '+esc(o.title),
+  facts({'Текущий этап':steps[o.step],'Размеры':o.size,'Материал':o.material,'Отделка':o.color,'Срок':fmt(o.due,true)})+
+  '<small>Этап меняет менеджер. Назначенные задачи появятся отдельно.</small>')).join('')
+ const jobs=tasks.map(j=>'<div class="record row"><span><b>'+esc(j.title)+'</b><small>'+esc(visitTime(j))+'</small>'+esc(j.detail)+'</span>'+(j.done?tag('Выполнено',2):btn('workDone:'+j.id,'Выполнить','','plain'))+'</div>').join('')
+ const exit=hostedDemo?'<a class="btn" href="#home">В CRM</a>':btn('logout','Выйти')
+ const profile=hostedDemo?'<small>Демо · '+esc(staff[4])+' · Данные остаются в этом браузере</small>':'<small>'+esc(me.name)+' · Мастер</small>'
+ const content=visits.length?'<div class="visit-grid">'+visits.map(visitCard).join('')+'</div>':''
+ const expanded=$('.work-profile')?.open
+ $('#root').innerHTML='<div class="work-home"><header>'+brand+exit+'</header><h1>Моя работа</h1>'+profile+'<div id="work-network" role="status" hidden></div>'+content+
+  (jobs?panel('Мои задачи',jobs):!visits.length&&!orders?panel('Мои задачи',empty('Новых заданий пока нет')):'')+
+  orders+(LIVE?'<details class="work-profile"><summary>Мой профиль</summary>'+accountPanel()+'</details>':'')+'</div>'
+ if(LIVE){if(expanded)$('.work-profile').open=true;workConnection(!!serverError)}
+}
+function workConnection(lost){
+ const note=$('#work-network')
+ if(!note)return
+ note.hidden=!lost
+ note.textContent=lost?'Нет связи с CRM. Когда связь вернётся, проверьте статус перед повтором.':''
+ for(const el of document.querySelectorAll('.work-home [data-a^="workDone:"],.work-home [data-a^="visit:"],#work-report button.primary'))el.disabled=lost||busy
+}
+function workHistory(j){
+ return (j.log||[]).slice().reverse().map(e=>'<div class="visit-log"><small>'+esc(stamp(e.at))+' · '+esc(e.by)+'</small><b>'+esc(workLabels[e.kind])+'</b>'+
+  (e.manager?'<span>'+esc(e.manager)+' · '+esc(visitTime(e))+' · '+(e.share?'Контакты открыты':'Контакты скрыты')+'</span>':'')+
+  (e.note?'<p>'+esc(e.note)+'</p>':'')+assets(e.files||[])+'</div>').join('')
+}
+function visitQueue(){
+ const list=events().filter(j=>isVisit(j)&&['problem','review'].includes(j.phase))
+ return list.length?panel('Требуют решения · '+list.length,list.map(j=>'<button class="row record" data-a="order:'+esc(j.order)+'"><span class="cut"><b>'+esc(order(j.order)?.title)+'</b><small>'+esc(j.manager)+' · '+esc(visitTime(j))+'</small></span>'+visitTag(j)+'</button>').join('')):''
+}
+function officeVisit(j){
+ const phase=phaseOf(j),o=order(j.order)
+ const editable=role!=='viewer'&&o&&!o.archived&&o.stage!==10
+ const controls=editable?'<div class="actions">'+
+  (phase==='review'?actionWork('approve',j.id,'Принять монтаж','Check','primary'):'')+
+  (['problem','review','approved'].includes(phase)&&(!j.done||!openVisit(db,o.id))?actionWork('redo',j.id,'Вернуть в работу','RotateCcw'):'')+
+  (['planned','problem','redo'].includes(phase)?btn('assign:'+o.id,'Изменить выезд','Pencil'):'')+
+  (!j.done?actionWork('cancel',j.id,'Отменить монтаж','','plain'):'')+
+  (phase==='approved'&&!openVisit(db,o.id)?btn('closeOrder:'+o.id,'Закрыть заказ','CheckCheck','primary'):'')+'</div>':''
+ return '<section class="office-visit" data-job="'+esc(j.id)+'" data-at="'+(j.log?.length||0)+'"><div class="row wrap"><h3>Монтаж</h3>'+visitTag(j)+'</div>'+
+  '<p>'+esc(j.manager)+' · '+esc(visitTime(j))+'</p>'+controls+
+  (phase==='approved'&&o?.stage!==10?'<p>Остаток к оплате · '+rub(o.price-o.paid)+'</p>':'')+
+  (j.log?.length?workHistory(j):'<p>'+esc(j.detail)+'</p>')+assets(j.files||[])+
+  (hostedDemo?'<a class="btn link" href="#installer">К монтажнику '+ico('ArrowRight')+'</a>':'')+'</section>'
+}
+function orderWork(o){
+ const jobs=db.jobs.filter(j=>isVisit(j)&&j.order===o.id).reverse()
+ const pending=jobs.find(j=>!j.done)
+ const can=role!=='viewer'&&!o.archived&&[8,9].includes(o.stage)
+ return (pending?officeVisit(pending):'')+
+  jobs.filter(j=>j.done).map((j,i)=>i===0&&!pending?officeVisit(j):'<details><summary>Монтаж · '+esc(visitTime(j))+'</summary>'+workHistory(j)+'</details>').join('')+
+  (can&&!pending?btn('assign:'+o.id,jobs.length?'Назначить ещё один выезд':'Назначить монтаж','Hammer',jobs.length?'plain':'primary'):'')
+}
+function assignVisit(id){
+ const o=order(id),names=installerNames(),j=openVisit(db,id)
+ if(!names.length)return modal('Кто поедет на монтаж?','<p>Владелец студии должен добавить сотрудника с ролью «Мастер» в разделе «Настройки → Сотрудники».</p>'+(role==='owner'?btn('settings','Открыть настройки','ArrowRight'):''))
+ const c=client(o.client)
+ modal('Монтаж · '+o.title,form('visit-form',
+  field('order','',id,'hidden')+
+  field('manager','Исполнитель',j?.manager||o.worker,[['','Выберите мастера'],...names],'required',true)+
+  field('date','Дата',j?.date||(view==='calendar'?selectedDay:o.delivery||day()),'date','required')+field('time','Начало',j?.time||'10:00','time','required')+
+  field('note','Задание мастеру',j?.detail||'','area','maxlength="1000" placeholder="Например, уточнить высоту навесных шкафов"',true)+
+  field('share','Контакты на время выезда',j?.share?'1':'0',[['0','Скрыть контакты'],['1','Показать имя, адрес и телефон']],'',true)+
+  '<small class="wide">'+esc([c.name,c.address,c.phone].filter(Boolean).join(' · '))+'</small>'+
+  (j?.files?.length?field('keepFiles','Ранее прикреплённые файлы','1',[['1','Оставить, если не выбраны новые'],['0','Убрать']],'',true):'')+
+  field('files','Файлы для мастера · до 3 файлов, всего 1 МБ','','file','accept="image/png,image/jpeg,image/webp,application/pdf" multiple',true)+
+  '<small class="wide">Заказ перейдёт в «Доставка и монтаж». Мастер увидит задание, размеры, материалы и только прикреплённые здесь файлы.</small>',j?'Сохранить выезд':'Назначить монтаж'))
+ $('#visit-form').dataset.rev=version
+}
+function visitAction(kind,id){
+ const j=job(id)
+ if(!j)return toast('Обновите список заданий.')
+ const shown=$('.office-visit')
+ if(shown&&shown.dataset.job===id&&+shown.dataset.at!==(j.log?.length||0)){
+  showOrder(order(j.order));return toast('Выезд изменился. Проверьте обновлённый отчёт.')
+ }
+ const direct={start:'Начать монтаж?',approve:'Принять монтаж? Заказ останется открытым.'}
+ if(direct[kind])return ask(direct[kind]).then(ok=>ok&&updateWork({kind,id}))
+ const input={finish:['Завершить монтаж','Что сделано','Отправить на проверку'],issue:['Сообщить о проблеме','Что мешает работе','Сообщить менеджеру'],redo:['Вернуть в работу','Что нужно исправить','Вернуть в работу'],cancel:['Отменить монтаж','Причина отмены','Подтвердить отмену']}[kind]
+ if(!input)return
+ const photo=['finish','issue'].includes(kind)
+ modal(input[0],'<p>'+esc(j.project?.title||order(j.order)?.title||j.title)+'</p>'+form('work-report',
+  field('id','',id,'hidden')+field('kind','',kind,'hidden')+
+  field('note',input[1]+(kind==='finish'?' · необязательно':''),'','area','maxlength="1000" rows="3" '+(kind==='finish'?'':'required'),true)+
+  (photo?field('files','Фото · до 3 шт., необязательно','','file','multiple accept="image/jpeg,image/png,image/webp"',true):'')+
+  (kind==='finish'?'<small class="wide">Менеджер проверит результат. Заказ останется открытым.</small>':''),input[2]))
+ $('#work-report').dataset.original=JSON.stringify(j)
+ if(role==='worker'&&serverError)workConnection(true)
+}
+async function reportPhotos(form){
+ const files=Array.from(form.elements.files?.files||[])
+ if(files.length>3)throw Error('Прикрепите до трёх фотографий.')
+ const result=[]
+ for(const file of files){
+  if(!['image/jpeg','image/webp','image/png'].includes(file.type)||file.size>20000000)throw Error('Выберите фото JPEG, WebP или PNG до 20 МБ.')
+  let image
+  try{image=await createImageBitmap(file)}catch{throw Error('Фото не открылось. Выберите другой снимок.')}
+  const canvas=document.createElement('canvas'),scale=Math.min(1,1440/Math.max(image.width,image.height))
+  canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale))
+  canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height)
+  image.close()
+  let url
+  for(const q of [.84,.65,.45,.28]){
+   url=canvas.toDataURL('image/jpeg',q)
+   if(url.length<1300000/files.length)break
+  }
+  if(url.length>=1300000/files.length)throw Error('Снимки слишком большие. Приложите меньше фото.')
+  result.push({name:'Монтаж-'+(result.length+1)+'.jpg',url})
+ }
+ return result
+}
+async function updateWork(payload,rev=version){
+ if(busy)return
+ if(+rev!==version)throw Error('Данные изменились. Откройте карточку заново.')
+ const office=role!=='worker'
+ const orderId=payload.order||job(payload.id)?.order
+ const message={start:'Монтаж начат',issue:'Сообщение отправлено менеджеру',finish:'Отправлено на проверку',redo:'Возвращено в работу',approve:'Монтаж принят. Заказ ещё открыт.',assign:'Выезд назначен',cancel:'Монтаж отменён',job:'Задача выполнена'}[payload.kind]
+ if(!LIVE){
+  applyWork(db,{role:office?'manager':'worker',name:office?staff[0]:staff[4]},payload,installerNames())
+  await commit(message)
+ }else{
+  busy=true
+  workConnection(false)
+  try{
+   adopt(await api('work/update',{...payload,version}))
+   serverError='';closeModal();toast(message)
+  }catch(e){
+   if(me){
+    try{adopt(await api('state'));serverError=''}
+    catch{serverError='Сохранение не подтверждено. Проверьте статус при подключении.';throw Error(serverError)}
+   }
+   throw e
+  }finally{busy=false;if(me)render()}
+ }
+ if(office&&orderId)showOrder(order(orderId))
 }
 
 
@@ -1924,7 +2242,7 @@ function maxDialog(){
  modal('Подключить MAX',intro+'<p>В <a class="max-link" href="https://business.max.ru/" target="_blank" rel="noopener noreferrer">MAX для бизнеса ↗</a> выберите отдельного бота и скопируйте токен из его настроек. Старая история не загружается.</p>'+
   (maxBot.account?'<p>Эта база привязана к боту №'+esc(maxBot.account)+'.</p>':'')+
   '<p>'+mode+'</p><form class="gridform" id="max-keys" autocomplete="off">'+token+
-  '<div class="wide actions"><a class="btn" href="/demo-max#settings:max" target="_blank" rel="noopener noreferrer">Демо без бота</a><button type="submit" class="btn primary">Проверить и подключить</button></div></form>')
+  '<div class="wide actions">'+(onlineEntry?'':'<a class="btn" href="/demo-max#settings:max" target="_blank" rel="noopener noreferrer">Демо без бота</a>')+'<button type="submit" class="btn primary">Проверить и подключить</button></div></form>')
 }
 async function sampleMax(){
  const again=db.clients.some(c=>c.max?.account==='sample')
@@ -2192,14 +2510,20 @@ async function refreshCRM(){
   if(busy||version!==v||$('#ask').open)return
   const mailChanged=JSON.stringify(result.mail)!==JSON.stringify(mail)||result.user?.email!==me?.email
   if(role==='worker'){
-   if(result.state||mailChanged){if(result.state)adopt(result);else identity(result);renderWork()}
-   serverError='';return
+   const restored=!!serverError
+   serverError=''
+   if(result.state||mailChanged||restored){
+    if(result.state)adopt(result);else identity(result)
+    renderWork()
+   }
+   if(restored)toast('Связь восстановлена. Статусы обновлены.')
+   return
   }
   const wasConnected=avito.connected&&!serverError,hadVK=vk.connected&&!serverError
   const vkWarn=result.vk?.error&&result.vk.error!==vk.error
   const maxWarn=result.max?.error&&result.max.error!==maxBot.error
   const maxChanged=!!maxBot.connected!==!!result.max?.connected
-  const changedTeam=JSON.stringify(result.team||[])!==JSON.stringify(team)||result.staff?.some(name=>!staff.includes(name))
+  const changedTeam=JSON.stringify(result.team||[])!==JSON.stringify(team)||JSON.stringify(result.workers||[])!==JSON.stringify(workers)||result.staff?.some(name=>!staff.includes(name))
   identity(result);vk=result.vk||{};maxBot=result.max||{}
   const changed=!!result.state&&result.version>version
   const warn=!!result.avito.error&&result.avito.error!==avito.error
@@ -2222,9 +2546,10 @@ async function refreshCRM(){
   readOnlyUI()
   refreshBadges()
  }catch(e){
-  if(!serverError)toast('Связь с CRM прервана. Проверьте локальный сервер.')
+  if(!serverError)toast('Нет связи с CRM. Проверьте подключение.')
   serverError=e.message
-  if(role!=='worker')refreshBadges()
+  if(role==='worker')workConnection(true)
+  else refreshBadges()
  }finally{refreshing=false}
 }
 
@@ -2236,7 +2561,7 @@ function route(){
  view=pages.some(p=>p[0]===id)||id==='form'?id:'home';sub=s;f={};note=false;draft=''
  if(loginScreen)return
  if(hostedDemo)role=id==='installer'?'worker':''
- if(role==='worker'){renderWork();return}
+ if(role==='worker'){renderWork();window.scrollTo(0,0);return}
  if(view==='form'&&role!=='viewer'){render();return}
  if(role==='viewer'&&view==='form')view='home'
  if(!db){void boot();return}
@@ -2252,6 +2577,7 @@ function route(){
  if(view==='chat'&&client(sub)&&role!=='viewer'&&(client(sub).unread||db.alerts.some(a=>a.link==='chat:'+sub&&!a.read))){markRead(client(sub));commit('').catch(report)}else render()
  if(LIVE&&view==='settings'&&s==='mail'&&role==='owner'&&!avito.practice&&!mail.external&&!mail.ready)mailDialog()
  if(view==='settings'&&s==='max'&&!avito.practice)maxDialog()
+ if(view==='orders'&&s.startsWith('visit~')&&order(s.slice(6)))showOrder(order(s.slice(6)))
  window.scrollTo(0,0)
 }
 function go(path){if(location.hash==='#'+path)route();else location.hash=path}
@@ -2265,12 +2591,22 @@ function results(v){
  $('#results').innerHTML=list.filter(([s])=>matchText(s,v)).slice(0,15).map(([s,a])=>btn(a,s,'ArrowRight','plain')).join('')||empty()
 }
 async function action(path){
- const [a,id]=path.split(':')
+ const [a,id,extra]=path.split(':')
  if(a==='close')return closeModal()
+ if(a==='visit'&&role!=='viewer')return visitAction(id,extra)
  if(hostedDemo&&a==='workDone')return accountAction(a,id)
  if(['copyCode','employee','password','logout','workDone','forgot','backLogin','practiceHelp','resend','linkEmail','mailConfig'].includes(a)&&LIVE)return accountAction(a,id)
  if(role==='worker'||!db)return
  const c=client(id),o=order(id),j=job(id)
+ if(a==='chooseVisit'&&role!=='viewer'){
+  const choices=active().filter(x=>[8,9].includes(x.stage)&&!openVisit(db,x.id))
+  return modal('Заказ для монтажа','<div class="stack">'+(choices.map(x=>btn('assign:'+x.id,'№'+x.id+' · '+x.title,'Hammer','plain')).join('')||empty('Нет свободных заказов в производстве или доставке.'))+'</div>')
+ }
+ if(a==='assign'&&o&&role!=='viewer')return assignVisit(id)
+ if(a==='closeOrder'&&role!=='viewer'&&o){
+  if(await ask('Закрыть заказ №'+o.id+'? Остаток к оплате — '+rub(o.price-o.paid)+'. Заказ будет учтён в выручке.'))return changeStage(o,10)
+  return
+ }
  if(a==='max')return maxDialog()
  if(a==='sampleMax'&&!LIVE)return sampleMax()
  if(a==='stopMax'&&LIVE&&await ask('Отключить MAX и оставить переписку в CRM?'))return changeChannel('max','disconnect')
@@ -2316,6 +2652,7 @@ async function action(path){
  if(a==='order')return showOrder(o)
  if(a==='archive'||a==='archiveClient'){
  const target=a==='archive'?o:c
+ if(!target.archived&&(o?openVisit(db,o.id):linked(c).some(x=>openVisit(db,x.id))))throw Error('Сначала примите или отмените монтаж.')
  if(!target.archived&&!await ask('Переместить в архив? Запись можно восстановить.'))return
  target.archived=!target.archived;return commit()
  }
@@ -2324,6 +2661,7 @@ async function action(path){
  if(a==='note'){const el=$('#send');const who=client(el.elements.namedItem('id').value);updateDraft(el.querySelector('textarea'));note=!note;el.outerHTML=composer(who);return $('#send textarea').focus()}
  if(a==='date'){selectedDay=id;return render()}
  if((a==='event'||a==='job')&&j&&role==='viewer')return modal(j.title,facts({'Дата':fmt(j.date,true),'Время':j.time,'Ответственный':j.manager,'Описание':j.detail,'Статус':j.done?'Выполнено':'Запланировано'}))
+ if((a==='event'||a==='job')&&isVisit(j)&&order(j.order))return showOrder(order(j.order))
  if(a==='event'||a==='job')return editJob(a==='event',j)
  if(a==='measure'||a==='jobFor'){selectedDay=day();return editJob(a==='measure',undefined,id)}
  if(a==='deleteJob'&&await ask('Удалить запись?')){checkEdit($('#jobForm'));db.jobs=db.jobs.filter(x=>x!==j);return commit('Удалено')}
@@ -2344,6 +2682,10 @@ async function action(path){
 }
 async function changeStage(o,stage,step){
  const open=$('#modal').open
+ if(openVisit(db,o.id)){
+  render();if(open)showOrder(o)
+  throw Error('Сначала примите или отмените монтаж.')
+ }
  if(o.stage===10&&stage!==10&&!await ask('Открыть завершённый заказ? Выручка будет пересчитана.')){render();if(open)showOrder(o);return}
  move(o,stage,step);notify(db,'№'+o.id+' · '+stages[stage],'order:'+o.id)
  await commit('Этап обновлён')
@@ -2357,10 +2699,6 @@ async function changeStage(o,stage,step){
 async function changed(t){
  if(t.matches('#mail-config [name=provider]'))$('#yandex-help').hidden=t.value!=='yandex'
  if(t.matches('#team-edit [name=role]'))$('#roleHelp').textContent=roleHelp[t.value]
- if(t.dataset.s?.startsWith('workStep:')){
-  if(+t.value===8&&!await ask('Завершить заказ? Он исчезнет из списка работ.'))return renderWork()
-  return updateWork({kind:'order',id:t.dataset.s.slice(9),step:+t.value})
- }
  if(t.name==='files'&&$('#filename'))$('#filename').textContent=t.files[0]?.name||'Вложение'
  if(!t.dataset.s)return
  const [k,id]=t.dataset.s.split(':'),v=t.value
@@ -2400,12 +2738,17 @@ async function filesOf(form){
 async function submit(el){
  const v={}
  for(const [k,x] of new FormData(el))if(typeof x==='string')v[k]=el.elements.namedItem(k)?.type==='number'?Number(x):['password','current','repeat'].includes(k)?x:x.trim()
- const files=await filesOf(el),id=v.id
+ const files=el.getAttribute('id')==='work-report'?await reportPhotos(el):await filesOf(el),id=v.id
  checkEdit(el)
  if(['name','title'].some(k=>k in v&&!v[k]))throw Error('Заполните обязательные поля')
  if(v.phone&&!/^\d{10,15}$/.test(normalize(v.phone)))throw Error('Проверьте телефон · от 10 до 15 цифр')
  switch(el.getAttribute('id')){
- case 'auth-activate':case 'auth-forgot':case 'email-start':case 'email-confirm':case 'mail-config':case 'auth-login':case 'auth-setup':case 'auth-reset':case 'team-edit':case 'change-pass':if(LIVE)return accountSubmit(el.getAttribute('id'),v,el);return
+ case 'visit-form':return updateWork({...v,id:v.order,kind:'assign',share:v.share==='1',keepFiles:v.keepFiles==='1',files},el.dataset.rev)
+ case 'work-report':{
+  if(el.dataset.original!==JSON.stringify(job(id)))throw Error('Выезд изменился. Проверьте задание и заново откройте отчёт.')
+  return updateWork({...v,files})
+ }
+ case 'auth-confirm':case 'auth-activate':case 'auth-forgot':case 'email-start':case 'email-confirm':case 'mail-config':case 'auth-login':case 'auth-setup':case 'auth-reset':case 'team-edit':case 'change-pass':if(LIVE)return accountSubmit(el.getAttribute('id'),v,el);return
  case 'max-keys':if(LIVE)return changeChannel('max','connect',v);return
  case 'vk-keys':if(LIVE)return changeChannel('vk','connect',v);return
  case 'avito-keys':if(LIVE)return changeAvito('connect',v);return
@@ -2433,6 +2776,7 @@ async function submit(el){
  if(v.paid>v.price)throw Error('Оплата превышает стоимость')
  if(v.start&&v.due<v.start)throw Error('Проверьте даты производства')
  const o=order(id)||orderBase(client(v.client)),stage=+v.stage
+ if(openVisit(db,id)&&(o.client!==v.client||o.delivery!==v.delivery||stage!==o.stage))throw Error('Меняйте время выезда в карточке монтажа. Для смены клиента или этапа сначала примите либо отмените монтаж.')
  if(o.stage===10&&stage!==10&&!await ask('Открыть завершённый заказ?'))return
  delete v.stage;delete v.id
  if(!id){o.id=String(++db.seq);db.orders.unshift(o)}
@@ -2450,6 +2794,7 @@ async function submit(el){
  }
  case 'jobForm':{
  const j={kind:'',...v,id:id||uid(),done:v.done==='1'}
+ if(openVisit(db,j.order)&&['Доставка','Замер','Монтаж'].includes(j.kind))throw Error('Сначала согласуйте текущий монтаж в карточке заказа.')
  if(id)Object.assign(job(id),j);else db.jobs.push(j)
  const o=order(j.order)
  if(o&&j.kind==='Замер'&&o.stage<2){move(o,2);notify(db,'Назначен замер №'+o.id,'order:'+o.id)}
@@ -2524,7 +2869,11 @@ async function boot(){
 }
 function editing(){return $('#modal').open||view==='calc'||view==='form'||document.activeElement?.matches('input,textarea,select')||$('#send textarea')?.value||$('#send input[type=file]')?.files.length}
 if(!LIVE)window.addEventListener('storage',e=>{if(e.key===key+'.v'&&!editing()){loadLocal();render()}})
-else setInterval(refreshCRM,3000)
+else{
+ setInterval(refreshCRM,3000)
+ window.addEventListener('online',refreshCRM)
+ window.addEventListener('offline',()=>{if(role==='worker'){serverError='Нет связи с CRM.';workConnection(true)}})
+}
 boot()
 
 })();</script>
